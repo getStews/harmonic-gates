@@ -48,8 +48,29 @@ Replaces Boolean `AND`, `OR`, and `NOT` with wave-based operations:
 
 ---
 
-### 3. WaveCodec & Associative Field Memory (`memory.py`)
-* **`WaveCodec`:** Replaces ASCII and binary integers with 4-channel trigonometric/phase wave signatures in `[-256, +256]` and arbitrary-length signed base-256 integer waves (no 32-bit/64-bit integer overflow).
+### 3. WaveCodec: Non-Binary Wave Encoding (`memory.py`)
+`WaveCodec` replaces ASCII bytes and fixed-width binary integers with resonant wave sequences in `[-256, +256]`:
+
+* **4-Channel Character Waves:** Every supported character (`A-Z`, `0-9`, space, `.,!?`) is transformed into a 4-trit wave `[t1, t2, t3, t4]` combining sine (`t1`), cosine (`t2`), linear phase (`t3`), and parity mirror (`t4`) channels. Unknown characters map to `[0, 0, 0, 0]` (`FREE`).
+* **Fuzzy Wave Decoding:** `decode_wave()` finds the closest character by wave distance, allowing slightly degraded signals to still decode accurately—or returning `"~(FREE)"` if the signal has decayed too close to `0`.
+* **Arbitrary-Length Signed Base-256 Numbers:** Integers are broken into base-256 digits where every trit carries the sign of the number. Because wave lists grow dynamically, numbers never suffer from 32-bit or 64-bit integer overflow.
+
+#### Using `WaveCodec` in Python
+```python
+from harmonic_core import WaveCodec
+
+# 1. Encode & decode text into 4-channel wave frames
+waves = WaveCodec.encode_text("HELLO 256!")
+print("Encoded 'H':", waves[0])                # e.g., [Trit(+36:STD), Trit(-253:EXT), ...]
+print("Decoded Text:", WaveCodec.decode_text(waves))  # "HELLO 256!"
+
+# 2. Encode & decode arbitrarily large signed integers
+num_wave = WaveCodec.encode_number(-98765432109876543210)
+print("Number Wave:", num_wave)
+print("Decoded Number:", WaveCodec.decode_number(num_wave))  # -98765432109876543210
+```
+
+---
 * **`AssociativeFieldMemory`:** Concepts do not live at fixed RAM addresses. Instead, concepts emerge dynamically from shared feature excitation and phase-shifted sequence matching.
 
 ---
