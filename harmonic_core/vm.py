@@ -8,14 +8,15 @@ from harmonic_core.memory import WaveCodec, AssociativeFieldMemory
 class ResonantVM:
     """
     Virtual Machine & Two-Pass Assembler for R-ASM (-256 to +256 Architecture).
-    Unifies Scalar Registers (R0-R7), Wave Register (W0), Call/Data Stacks,
-    Associative Pattern Memory, and Sequence Memory.
+    Unifies Scalar Registers (R0-R7), Wave Register (W0), Indexed Scratchpad Memory,
+    Call/Data Stacks, Associative Pattern Memory, and Sequence Memory.
     """
 
-    def __init__(self):
+    def __init__(self, mem_size: int = 256):
         self.regs: Dict[str, TritValue] = {f"R{i}": TritValue(0) for i in range(8)}
         self.w0: List[TritValue] = [TritValue(0)] * 4
         self.wave_stream: List[List[TritValue]] = []
+        self.memory: List[TritValue] = [TritValue(0)] * mem_size
 
         self.field = AssociativeFieldMemory()
         self.data_stack: List[TritValue] = []
@@ -41,6 +42,13 @@ class ResonantVM:
         if token in self.regs:
             return self.regs[token]
         return TritValue(int(token))
+
+    def _resolve_index(self, token: str) -> int:
+        token = token.strip()
+        idx = self.regs[token].value if token in self.regs else int(token)
+        if idx < 0 or idx >= len(self.memory):
+            raise IndexError(f"Memory address out of bounds: {idx}")
+        return idx
 
     def _tokenize(self, line: str) -> Tuple[str, List[str]]:
         line = line.split(";")[0].strip()
@@ -73,7 +81,7 @@ class ResonantVM:
                     instructions.append((op, args))
         return instructions, labels
 
-    def run(self, source_code: str, max_cycles: int = 2000):
+    def run(self, source_code: str, max_cycles: int = 5000):
         instructions, labels = self.assemble(source_code)
         self.pc = 0
         self.running = True
@@ -106,6 +114,40 @@ class ResonantVM:
             elif op == "FREE":
                 self.regs[args[0]] = TritValue(0)
                 self._update_flags(self.regs[args[0]])
+
+            # --- ARITHMETIC, COMPARISON & COUNTERS ---
+            elif op == "CMP":
+                # Non-destructive comparison: updates flags based on (R1 - operand)
+                a = self.regs[args[0]].value
+                b = self._resolve_operand(args[1]).value
+                self._update_flags(TritValue(a - b))
+
+            elif op == "INC":
+                step = int(args[1]) if len(args) > 1 else 1
+                res = TritValue(self.regs[args[0]].value + step)
+                self.regs[args[0]] = res
+                self._update_flags(res)
+
+            elif op == "DEC":
+                step = int(args[1]) if len(args) > 1 else 1
+                res = TritValue(self.regs[args[0]].value - step)
+                self.regs[args[0]] = res
+                self._update_flags(res)
+
+            # --- INDEXED SCRATCHPAD MEMORY ---
+            elif op == "MEM_SET":
+                # MEM_SET idx_or_reg, val_or_reg
+                idx = self._resolve_index(args[0])
+                val = self._resolve_operand(args[1])
+                self.memory[idx] = TritValue(val.value)
+                self._update_flags(val)
+
+            elif op == "MEM_GET":
+                # MEM_GET R1, idx_or_reg
+                idx = self._resolve_index(args[1])
+                val = TritValue(self.memory[idx].value)
+                self.regs[args[0]] = val
+                self._update_flags(val)
 
             # --- HARMONIC GATES ---
             elif op == "HRM":
@@ -152,28 +194,27 @@ class ResonantVM:
 
             # --- WAVECODEC & SEQUENCE MEMORY ---
             elif op == "W_ENC":
-                # W_ENC "A" -> encodes character into W0 wave register
                 self.w0 = WaveCodec.encode_char(args[0])
 
+            elif op == "W_STR":
+                # Encodes an entire string into wave_stream in one instruction
+                self.wave_stream.extend(WaveCodec.encode_text(args[0]))
+
             elif op == "W_SHF":
-                # W_SHF 1 -> phase-shifts W0 by N steps
                 steps = int(args[0]) if args else 1
                 self.w0 = HarmonicGates.PHASE_SHIFT(self.w0, steps)
 
             elif op == "W_PUSH":
-                # Appends current W0 frame into active wave_stream
                 self.wave_stream.append([TritValue(t.value) for t in self.w0])
 
             elif op == "W_CLR":
                 self.wave_stream.clear()
 
             elif op == "SEQ_TRAIN":
-                # Binds current wave_stream as an ordered sequence concept
                 self.field.bind_sequence(args[0], self.wave_stream)
                 self.wave_stream.clear()
 
             elif op == "SEQ_RES":
-                # SEQ_RES R1, "CMD_OPEN" -> scores current wave_stream against concept
                 scores = self.field.evaluate_sequence(self.wave_stream)
                 res = scores.get(args[1], TritValue(0))
                 self.regs[args[0]] = res
@@ -219,7 +260,6 @@ class ResonantVM:
             elif op == "JMP_EXT":
                 if self.flags["EXT"]:
                     self.pc = labels[args[0]]
-
 
             # --- CLOCK & IO ---
             elif op == "TICK":
