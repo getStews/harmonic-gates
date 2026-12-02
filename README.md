@@ -1,8 +1,8 @@
-# Harmonic Gates ( Harmonic Binary Architecture )
+# Harmonic Gates (Harmonic Binary Architecture)
 
 **I make this system as our binary system are going to hit their limits, I dont say it can replace or not replace it but I try its as an experiemental project. Hope You Like It. It writen in python for test if people like it I try to make it on hardware level.**
 
-# ** What I Make And What Exist:**
+# What I Make And What Exist
 - Harmonic Logic Gates [x] this thing is purely mine and i make it on a random day when try to change in logic gates on paper. I name it as it pretty much behave like waves and Note: I choose -256 and +256 not a hard limit but it a good choose for power to performance.
 
 - Other things like 'Resonance Memory', 'Trit Structure', and 'Anolog system' like concept pretty much live before but in binery system.
@@ -22,7 +22,7 @@
 
 ## Quickstart
 ```bash
-git clone https://github.com
+git clone https://github.com/getStews/harmonic-gates.git
 cd harmonic-gates
 python examples/test_rasn.py
 ```
