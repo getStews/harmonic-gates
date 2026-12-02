@@ -37,7 +37,7 @@ Replaces Boolean `AND`, `OR`, and `NOT` with wave-based operations:
 
 | Gate | Name | Behavior |
 | :--- | :--- | :--- |
-| **`INV(a)`** | Invert | Flips wave polarity (`+200` \(\rightarrow\) `-200`). `0` remains `0`. |
+| **`INV(a)`** | Invert | Flips wave polarity (`+200` → `-200`). `0` remains `0`. |
 | **`HRM(a, b)`** | Harmony | Replaces `AND`. Returns weakest shared magnitude if polarities match; else `0`. |
 | **`SRG(a, b)`** | Surge | Replaces `OR`. Stronger magnitude dominates; equal opposites annihilate to `0`. |
 | **`CLD(a, b)`** | Collide | Wave addition enforcing Exclusive Polarity, clamped to `[-256, +256]`. |
@@ -61,7 +61,7 @@ from harmonic_core import WaveCodec
 
 # 1. Encode & decode text into 4-channel wave frames
 waves = WaveCodec.encode_text("HELLO 256!")
-print("Encoded 'H':", waves[0])                # e.g., [Trit(+36:STD), Trit(-253:EXT), ...]
+print("Encoded 'H':", waves)                # [Trit(+36:STD), Trit(-253:EXT), ...]
 print("Decoded Text:", WaveCodec.decode_text(waves))  # "HELLO 256!"
 
 # 2. Encode & decode arbitrarily large signed integers
@@ -71,12 +71,13 @@ print("Decoded Number:", WaveCodec.decode_number(num_wave))  # -9876543210987654
 ```
 
 ---
-* **`AssociativeFieldMemory`:** Concepts do not live at fixed RAM addresses. Instead, concepts emerge dynamically from shared feature excitation and phase-shifted sequence matching.
 
----
-
-### 4. R-ASM Virtual Machine (`ResonantVM`)
-A two-pass assembler and stack-based virtual CPU with 8 scalar registers (`R0`–`R7`), a 4-channel wave register (`W0`), resonance status flags (`FREE`, `EXT`, `POS`, `NEG`), and native opcodes for gates, associative training, and sequence recognition.
+### 4. Associative Field Memory & R-ASM Virtual Machine (`ResonantVM`)
+* **`AssociativeFieldMemory`:** Concepts do not live at fixed RAM addresses. Instead, concepts emerge dynamically from shared feature excitation and phase-shifted sequence matching (`A -> B` resonates differently from `B -> A`).
+* **`ResonantVM` (`R-ASM` v1.1):** A two-pass assembler and stack-based virtual CPU featuring:
+  * **Registers & Scratchpad:** 8 scalar registers (`R0`–`R7`), a 4-channel wave register (`W0`), and 256-slot indexed memory (`MEM_SET` / `MEM_GET`).
+  * **Control Flow & Stack:** `CMP`, `INC`/`DEC`, `CALL`/`RET`, `PUSH`/`POP`, and resonance flag jumps (`JMP_POS`, `JMP_NEG`, `JMP_FREE`, `JMP_EXT`).
+  * **Native AI & Wave Opcodes:** `TRAIN`, `STIM`, `RES`, `W_STR`, `W_SHF`, `SEQ_TRAIN`, and `SEQ_RES`.
 
 ---
 
@@ -89,12 +90,12 @@ harmonic-gates/
 │   ├── trit.py           # TritValue (-256 to +256 spectrum & interference)
 │   ├── gates.py          # HarmonicGates, ResonantCircuits & HardwareBus
 │   ├── memory.py         # WaveCodec & AssociativeFieldMemory
-│   └── vm.py             # ResonantVM & Two-Pass R-ASM Assembler
+│   └── vm.py             # ResonantVM & Two-Pass R-ASM Assembler (v1.1)
 ├── tests/
 │   ├── test_trit.py      # Unit tests for TritValue
 │   ├── test_gates.py     # Unit tests for Gates, Decay & HardwareBus
 │   ├── test_memory.py    # Unit tests for WaveCodec & Associative Memory
-│   └── test_vm.py        # End-to-end R-ASM Virtual Machine test
+│   └── test_vm.py        # End-to-end R-ASM v1.1 Virtual Machine test
 ├── LICENSE               # MIT License
 └── README.md
 ```
@@ -106,7 +107,7 @@ harmonic-gates/
 Requires **Python 3.10+** (zero external dependencies—built purely on the Python standard library).
 
 ```bash
-git clone https://github.com/getStews/harmonic-gates.git
+git clone https://github.com
 cd harmonic-gates
 
 # Run the test suite
@@ -116,28 +117,34 @@ python tests/test_memory.py
 python tests/test_vm.py
 ```
 
-### Example: R-ASM Pattern & Sequence Program
+### Example: R-ASM v1.1 Program
 
 ```python
 from harmonic_core import ResonantVM
 
 program = """
-; Train distributed features in the associative field
+; 1. Train distributed features in the associative field
 TRAIN "DOG", "4_legs", 220
 TRAIN "DOG", "barks", 256
 TRAIN "CAT", "4_legs", 220
 TRAIN "CAT", "barks", -256
 
-; Stimulate sensory inputs
 STIM "4_legs", 200
 STIM "barks", 240
 
-; Resonate and collide competing concepts
 RES R0, "DOG"
 RES R1, "CAT"
 INV R1
 CLD R0, R1
 OUT R0, "Net Decision (+ = DOG, - = CAT)"
+
+; 2. Train & verify an order-dependent WaveCodec string sequence
+W_STR "OPEN"
+SEQ_TRAIN "PASSCODE"
+
+W_STR "OPEN"
+SEQ_RES R2, "PASSCODE"
+OUT R2, "String 'OPEN' Match Score"
 HALT
 """
 
@@ -149,8 +156,9 @@ vm.run(program)
 
 ## Roadmap
 
-- [x] **v1.0:** Balanced Fuzzy-Trit core (`-256` to `+256`), Harmonic Logic Gates, Temporal Decay, `WaveCodec`, Associative Sequence Memory, and `ResonantVM` (`R-ASM`).
-- [ ] **v1.1:** Interactive `R-ASM` REPL & visual wave inspector.
+- [x] **v1.0:** Balanced Fuzzy-Trit core (`-256` to `+256`), Harmonic Logic Gates, Temporal Decay, `WaveCodec`, and Associative Sequence Memory.
+- [x] **v1.1:** Complete standalone `R-ASM` ISA (`CMP`, `INC`/`DEC`, `MEM_SET`/`MEM_GET`, `W_STR`, and stack/subroutine control flow).
+- [ ] **v1.2:** Interactive `R-ASM` terminal REPL & wave visualizer.
 - [ ] **v2.0:** High-level C-like resonant programming language (`trit`, `pattern`, `when_harmony`, `when_extreme`) compiling directly to `R-ASM`.
 
 ---
