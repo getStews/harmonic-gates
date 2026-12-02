@@ -81,6 +81,16 @@ class ResonantVM:
                     instructions.append((op, args))
         return instructions, labels
 
+    def execute_line(self, line: str):
+        """Executes a single R-ASM instruction interactively without resetting VM state."""
+        clean = line.split(";")[0].strip()
+        if not clean or clean.endswith(":"):
+            return
+        op, args = self._tokenize(clean)
+        if op:
+            self.running = True
+            self._execute_op(op, args, labels={})
+
     def run(self, source_code: str, max_cycles: int = 5000):
         instructions, labels = self.assemble(source_code)
         self.pc = 0
@@ -94,186 +104,184 @@ class ResonantVM:
 
             op, args = instructions[self.pc]
             self.pc += 1
+            self._execute_op(op, args, labels)
 
-            # --- DATA & FREE-STATE OPS ---
-            if op == "LOAD":
-                val = self._resolve_operand(args[1])
-                self.regs[args[0]] = val
-                self._update_flags(val)
+    def _execute_op(self, op: str, args: List[str], labels: Dict[str, int]):
+        # --- DATA & FREE-STATE OPS ---
+        if op == "LOAD":
+            val = self._resolve_operand(args[1])
+            self.regs[args[0]] = val
+            self._update_flags(val)
 
-            elif op == "MOV":
-                val = TritValue(self.regs[args[1]].value)
-                self.regs[args[0]] = val
-                self._update_flags(val)
+        elif op == "MOV":
+            val = TritValue(self.regs[args[1]].value)
+            self.regs[args[0]] = val
+            self._update_flags(val)
 
-            elif op == "BIND":
-                res = HarmonicGates.BIND(self.regs[args[0]], self._resolve_operand(args[1]))
-                self.regs[args[0]] = res
-                self._update_flags(res)
+        elif op == "BIND":
+            res = HarmonicGates.BIND(self.regs[args[0]], self._resolve_operand(args[1]))
+            self.regs[args[0]] = res
+            self._update_flags(res)
 
-            elif op == "FREE":
-                self.regs[args[0]] = TritValue(0)
-                self._update_flags(self.regs[args[0]])
+        elif op == "FREE":
+            self.regs[args[0]] = TritValue(0)
+            self._update_flags(self.regs[args[0]])
 
-            # --- ARITHMETIC, COMPARISON & COUNTERS ---
-            elif op == "CMP":
-                # Non-destructive comparison: updates flags based on (R1 - operand)
-                a = self.regs[args[0]].value
-                b = self._resolve_operand(args[1]).value
-                self._update_flags(TritValue(a - b))
+        # --- ARITHMETIC, COMPARISON & COUNTERS ---
+        elif op == "CMP":
+            a = self.regs[args[0]].value
+            b = self._resolve_operand(args[1]).value
+            self._update_flags(TritValue(a - b))
 
-            elif op == "INC":
-                step = int(args[1]) if len(args) > 1 else 1
-                res = TritValue(self.regs[args[0]].value + step)
-                self.regs[args[0]] = res
-                self._update_flags(res)
+        elif op == "INC":
+            step = int(args[1]) if len(args) > 1 else 1
+            res = TritValue(self.regs[args[0]].value + step)
+            self.regs[args[0]] = res
+            self._update_flags(res)
 
-            elif op == "DEC":
-                step = int(args[1]) if len(args) > 1 else 1
-                res = TritValue(self.regs[args[0]].value - step)
-                self.regs[args[0]] = res
-                self._update_flags(res)
+        elif op == "DEC":
+            step = int(args[1]) if len(args) > 1 else 1
+            res = TritValue(self.regs[args[0]].value - step)
+            self.regs[args[0]] = res
+            self._update_flags(res)
 
-            # --- INDEXED SCRATCHPAD MEMORY ---
-            elif op == "MEM_SET":
-                # MEM_SET idx_or_reg, val_or_reg
-                idx = self._resolve_index(args[0])
-                val = self._resolve_operand(args[1])
-                self.memory[idx] = TritValue(val.value)
-                self._update_flags(val)
+        # --- INDEXED SCRATCHPAD MEMORY ---
+        elif op == "MEM_SET":
+            idx = self._resolve_index(args[0])
+            val = self._resolve_operand(args[1])
+            self.memory[idx] = TritValue(val.value)
+            self._update_flags(val)
 
-            elif op == "MEM_GET":
-                # MEM_GET R1, idx_or_reg
-                idx = self._resolve_index(args[1])
-                val = TritValue(self.memory[idx].value)
-                self.regs[args[0]] = val
-                self._update_flags(val)
+        elif op == "MEM_GET":
+            idx = self._resolve_index(args[1])
+            val = TritValue(self.memory[idx].value)
+            self.regs[args[0]] = val
+            self._update_flags(val)
 
-            # --- HARMONIC GATES ---
-            elif op == "HRM":
-                res = HarmonicGates.HRM(self.regs[args[0]], self._resolve_operand(args[1]))
-                self.regs[args[0]] = res
-                self._update_flags(res)
+        # --- HARMONIC GATES ---
+        elif op == "HRM":
+            res = HarmonicGates.HRM(self.regs[args[0]], self._resolve_operand(args[1]))
+            self.regs[args[0]] = res
+            self._update_flags(res)
 
-            elif op == "SRG":
-                res = HarmonicGates.SRG(self.regs[args[0]], self._resolve_operand(args[1]))
-                self.regs[args[0]] = res
-                self._update_flags(res)
+        elif op == "SRG":
+            res = HarmonicGates.SRG(self.regs[args[0]], self._resolve_operand(args[1]))
+            self.regs[args[0]] = res
+            self._update_flags(res)
 
-            elif op == "CLD":
-                res = HarmonicGates.CLD(self.regs[args[0]], self._resolve_operand(args[1]))
-                self.regs[args[0]] = res
-                self._update_flags(res)
+        elif op == "CLD":
+            res = HarmonicGates.CLD(self.regs[args[0]], self._resolve_operand(args[1]))
+            self.regs[args[0]] = res
+            self._update_flags(res)
 
-            elif op == "INV":
-                res = HarmonicGates.INV(self.regs[args[0]])
-                self.regs[args[0]] = res
-                self._update_flags(res)
+        elif op == "INV":
+            res = HarmonicGates.INV(self.regs[args[0]])
+            self.regs[args[0]] = res
+            self._update_flags(res)
 
-            elif op == "THR":
-                cutoff = int(args[1]) if len(args) > 1 else 200
-                res = HarmonicGates.THR(self.regs[args[0]], cutoff)
-                self.regs[args[0]] = res
-                self._update_flags(res)
+        elif op == "THR":
+            cutoff = int(args[1]) if len(args) > 1 else 200
+            res = HarmonicGates.THR(self.regs[args[0]], cutoff)
+            self.regs[args[0]] = res
+            self._update_flags(res)
 
-            # --- ASSOCIATIVE PATTERN MEMORY ---
-            elif op == "TRAIN":
-                self.field.train(args[0], args[1], int(args[2]))
+        # --- ASSOCIATIVE PATTERN MEMORY ---
+        elif op == "TRAIN":
+            self.field.train(args[0], args[1], int(args[2]))
 
-            elif op == "STIM":
-                sig = self._resolve_operand(args[1])
-                self.field.stimulate(args[0], sig)
+        elif op == "STIM":
+            sig = self._resolve_operand(args[1])
+            self.field.stimulate(args[0], sig)
 
-            elif op == "RES":
-                res = self.field.resonate_concept(args[1])
-                self.regs[args[0]] = res
-                self._update_flags(res)
+        elif op == "RES":
+            res = self.field.resonate_concept(args[1])
+            self.regs[args[0]] = res
+            self._update_flags(res)
 
-            elif op == "CLR_FIELD":
-                self.field.clear_field()
+        elif op == "CLR_FIELD":
+            self.field.clear_field()
 
-            # --- WAVECODEC & SEQUENCE MEMORY ---
-            elif op == "W_ENC":
-                self.w0 = WaveCodec.encode_char(args[0])
+        # --- WAVECODEC & SEQUENCE MEMORY ---
+        elif op == "W_ENC":
+            self.w0 = WaveCodec.encode_char(args[0])
 
-            elif op == "W_STR":
-                # Encodes an entire string into wave_stream in one instruction
-                self.wave_stream.extend(WaveCodec.encode_text(args[0]))
+        elif op == "W_STR":
+            self.wave_stream.extend(WaveCodec.encode_text(args[0]))
 
-            elif op == "W_SHF":
-                steps = int(args[0]) if args else 1
-                self.w0 = HarmonicGates.PHASE_SHIFT(self.w0, steps)
+        elif op == "W_SHF":
+            steps = int(args[0]) if args else 1
+            self.w0 = HarmonicGates.PHASE_SHIFT(self.w0, steps)
 
-            elif op == "W_PUSH":
-                self.wave_stream.append([TritValue(t.value) for t in self.w0])
+        elif op == "W_PUSH":
+            self.wave_stream.append([TritValue(t.value) for t in self.w0])
 
-            elif op == "W_CLR":
-                self.wave_stream.clear()
+        elif op == "W_CLR":
+            self.wave_stream.clear()
 
-            elif op == "SEQ_TRAIN":
-                self.field.bind_sequence(args[0], self.wave_stream)
-                self.wave_stream.clear()
+        elif op == "SEQ_TRAIN":
+            self.field.bind_sequence(args[0], self.wave_stream)
+            self.wave_stream.clear()
 
-            elif op == "SEQ_RES":
-                scores = self.field.evaluate_sequence(self.wave_stream)
-                res = scores.get(args[1], TritValue(0))
-                self.regs[args[0]] = res
-                self._update_flags(res)
+        elif op == "SEQ_RES":
+            scores = self.field.evaluate_sequence(self.wave_stream)
+            res = scores.get(args[1], TritValue(0))
+            self.regs[args[0]] = res
+            self._update_flags(res)
 
-            elif op == "W_OUT":
-                decoded = WaveCodec.decode_wave(self.w0)
-                print(f"[WAVE] W0={self.w0} -> '{decoded}'")
+        elif op == "W_OUT":
+            decoded = WaveCodec.decode_wave(self.w0)
+            print(f"[WAVE] W0={self.w0} -> '{decoded}'")
 
-            # --- STACK & FUNCTIONS ---
-            elif op == "PUSH":
-                self.data_stack.append(TritValue(self.regs[args[0]].value))
+        # --- STACK & FUNCTIONS ---
+        elif op == "PUSH":
+            self.data_stack.append(TritValue(self.regs[args[0]].value))
 
-            elif op == "POP":
-                if not self.data_stack:
-                    raise RuntimeError("Stack Underflow")
-                val = self.data_stack.pop()
-                self.regs[args[0]] = val
-                self._update_flags(val)
+        elif op == "POP":
+            if not self.data_stack:
+                raise RuntimeError("Stack Underflow")
+            val = self.data_stack.pop()
+            self.regs[args[0]] = val
+            self._update_flags(val)
 
-            elif op == "CALL":
-                self.call_stack.append(self.pc)
-                self.pc = labels[args[0]]
+        elif op == "CALL":
+            self.call_stack.append(self.pc)
+            self.pc = labels[args[0]]
 
-            elif op == "RET":
-                if not self.call_stack:
-                    self.running = False
-                else:
-                    self.pc = self.call_stack.pop()
-
-            # --- CONTROL FLOW ---
-            elif op == "JMP":
-                self.pc = labels[args[0]]
-            elif op == "JMP_POS":
-                if self.flags["POS"]:
-                    self.pc = labels[args[0]]
-            elif op == "JMP_NEG":
-                if self.flags["NEG"]:
-                    self.pc = labels[args[0]]
-            elif op == "JMP_FREE":
-                if self.flags["FREE"]:
-                    self.pc = labels[args[0]]
-            elif op == "JMP_EXT":
-                if self.flags["EXT"]:
-                    self.pc = labels[args[0]]
-
-            # --- CLOCK & IO ---
-            elif op == "TICK":
-                rate = int(args[0]) if args else 15
-                for r in self.regs:
-                    self.regs[r] = HarmonicGates.DECAY(self.regs[r], rate)
-                self.w0 = [HarmonicGates.DECAY(t, rate) for t in self.w0]
-
-            elif op == "OUT":
-                label = args[1] if len(args) > 1 else args[0]
-                print(f"[OUT] {label}: {self.regs[args[0]]}")
-
-            elif op == "HALT":
+        elif op == "RET":
+            if not self.call_stack:
                 self.running = False
-
             else:
-                raise SyntaxError(f"Unknown R-ASM instruction: {op}")
+                self.pc = self.call_stack.pop()
+
+        # --- CONTROL FLOW ---
+        elif op == "JMP":
+            self.pc = labels[args[0]]
+        elif op == "JMP_POS":
+            if self.flags["POS"]:
+                self.pc = labels[args[0]]
+        elif op == "JMP_NEG":
+            if self.flags["NEG"]:
+                self.pc = labels[args[0]]
+        elif op == "JMP_FREE":
+            if self.flags["FREE"]:
+                self.pc = labels[args[0]]
+        elif op == "JMP_EXT":
+            if self.flags["EXT"]:
+                self.pc = labels[args[0]]
+
+        # --- CLOCK & IO ---
+        elif op == "TICK":
+            rate = int(args[0]) if args else 15
+            for r in self.regs:
+                self.regs[r] = HarmonicGates.DECAY(self.regs[r], rate)
+            self.w0 = [HarmonicGates.DECAY(t, rate) for t in self.w0]
+
+        elif op == "OUT":
+            label = args[1] if len(args) > 1 else args[0]
+            print(f"[OUT] {label}: {self.regs[args[0]]}")
+
+        elif op == "HALT":
+            self.running = False
+
+        else:
+            raise SyntaxError(f"Unknown R-ASM instruction: {op}")
